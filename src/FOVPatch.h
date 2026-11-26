@@ -83,6 +83,12 @@ private:
                 auto* tps = static_cast<RE::ThirdPersonState*>(
                     a_camera->currentState.get());
                 const bool tweenMenuOpen = IsTweenMenuOpen();
+                // The tween menu stays open underneath whatever it launches
+                // (inventory, magic, map, stats...). Only hold the camera
+                // while the tween menu itself is the one on screen, so those
+                // menus - and mods that drive the camera in them, e.g. Show
+                // Player In Inventory - get a live camera.
+                const bool tweenMenuOnTop = tweenMenuOpen && !IsMenuCoveringTween();
 
                 if (!tweenMenuOpen) {
                     if (!playerCam->cameraRoot) {
@@ -108,7 +114,7 @@ private:
                     hasSnapshot          = true;
 
                     func(a_camera);
-                } else if (hasSnapshot) {
+                } else if (tweenMenuOnTop && hasSnapshot) {
                     tps->targetZoomOffset  = savedTargetZoom;
                     tps->currentZoomOffset = savedCurrentZoom;
                     tps->savedZoomOffset   = savedSavedZoom;
@@ -130,8 +136,13 @@ private:
                     auto& rd2    = playerCam->GetRuntimeData2();
                     rd2.worldFOV = savedWorldFOV_TP;
                     rd2.pos      = savedPos_TP;
-                    return; 
+                    return;
                 } else {
+                    // Tween menu is covered by another menu (or we have no
+                    // snapshot): run the camera normally. The pre-menu
+                    // snapshot is kept, not refreshed, so backing out to the
+                    // tween menu returns to the original view rather than to
+                    // whatever a menu-camera mod left behind.
                     func(a_camera);
                 }
             } else {
@@ -151,7 +162,7 @@ private:
             const bool dialogueJustClosed = prevSkipForDialogue && !skipForDialogue;
             prevSkipForDialogue = skipForDialogue;
 
-            const bool skipForInventory    = settings->disableOverrideInInventory && IsInventoryMenuOpen();
+            const bool skipForInventory    = settings->disableOverrideInInventory && IsInventoryFovMenuOpen();
             const bool inventoryJustClosed = prevSkipForInventory && !skipForInventory;
             prevSkipForInventory           = skipForInventory;
             if (skipForInventory) {
@@ -250,10 +261,66 @@ private:
             return false;
         }
 
-        static bool IsInventoryMenuOpen()
+        // True while another menu is up over the tween menu. Call only when
+        // the tween menu is open.
+        static bool IsMenuCoveringTween()
         {
-            if (const auto ui = RE::UI::GetSingleton()) {
-                return ui->IsMenuOpen(RE::InventoryMenu::MENU_NAME);
+            const auto ui = RE::UI::GetSingleton();
+            if (!ui) {
+                return false;
+            }
+
+            // The menus the tween menu launches, by name: an unpaused-menu
+            // mod (Skyrim Souls RE) can strip the flags tested below.
+            static constexpr std::string_view kTweenChildren[] = {
+                RE::InventoryMenu::MENU_NAME,
+                RE::MagicMenu::MENU_NAME,
+                RE::MapMenu::MENU_NAME,
+                RE::StatsMenu::MENU_NAME,
+            };
+            for (const auto& name : kTweenChildren) {
+                if (ui->IsMenuOpen(name)) {
+                    return true;
+                }
+            }
+
+            // Anything else that takes the screen. HUD-style overlays (HUD,
+            // cursor, fader, mod widgets) carry none of these flags.
+            const auto tweenMenu = ui->GetMenu(RE::TweenMenu::MENU_NAME);
+            for (const auto& menu : ui->menuStack) {
+                if (!menu || menu.get() == tweenMenu.get()) {
+                    continue;
+                }
+                if (menu->PausesGame() || menu->InventoryItemMenu() ||
+                    menu->UsesMenuContext() || menu->Modal()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Menus in which an inventory FOV mod (Show Player In Inventory)
+        // drives the camera and FOV itself.
+        static bool IsInventoryFovMenuOpen()
+        {
+            const auto ui = RE::UI::GetSingleton();
+            if (!ui) {
+                return false;
+            }
+
+            static constexpr std::string_view kMenus[] = {
+                RE::InventoryMenu::MENU_NAME,
+                RE::MagicMenu::MENU_NAME,
+                RE::ContainerMenu::MENU_NAME,
+                RE::BarterMenu::MENU_NAME,
+                RE::GiftMenu::MENU_NAME,
+                RE::CraftingMenu::MENU_NAME,
+                "StaffCraftingMenu"sv, // staff enchanting mod's own crafting menu
+            };
+            for (const auto& name : kMenus) {
+                if (ui->IsMenuOpen(name)) {
+                    return true;
+                }
             }
             return false;
         }

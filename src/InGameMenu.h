@@ -73,7 +73,8 @@ private:
 
         ImGuiMCP::Checkbox("Disable FOV Override In Inventory", &settings->disableOverrideInInventory);
         ImGuiMCP::TextDisabled("Lets inventory FOV mods (e.g. Show Player In Inventory)");
-        ImGuiMCP::TextDisabled("control the FOV while the inventory menu is open.");
+        ImGuiMCP::TextDisabled("control the FOV in the inventory, magic, container,");
+        ImGuiMCP::TextDisabled("barter, gift and crafting menus.");
         if (settings->inventoryFovModDetected) {
             ImGuiMCP::TextColored({ 0.4f, 0.9f, 0.4f, 1.0f },
                 "Detected an inventory FOV mod - recommended: ON.");
@@ -90,6 +91,8 @@ private:
         ImGuiMCP::Checkbox("Disable Menu Zoom", &settings->disableMenuZoom);
         ImGuiMCP::TextDisabled("Removes the zoom/freeze-frame effect when opening menus.");
         ImGuiMCP::TextDisabled("Takes effect the next time a menu is opened.");
+        ImGuiMCP::TextDisabled("The camera is only held still on the tween menu itself,");
+        ImGuiMCP::TextDisabled("so menu camera mods work with this left on.");
 
         ImGuiMCP::Spacing();
         ImGuiMCP::Separator();
